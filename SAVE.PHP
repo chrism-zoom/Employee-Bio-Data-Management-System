@@ -63,8 +63,10 @@ if (isset($_POST['submit'])) {
             );
 
             if ($stmt->execute()) {
-                $message = "Employee details saved successfully!";
-                $success = true;
+                $stmt->close();
+                $conn->close();
+                header("Location: INDEX.PHP?saved=1");
+                exit;
             } else {
                 $message = "Error saving employee details.";
             }
