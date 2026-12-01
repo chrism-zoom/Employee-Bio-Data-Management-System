@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Stock Manager — Interface Prototype</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --ink: #1d2939;
+            --muted: #667085;
+            --line: #e4e7ec;
+            --paper: #fff;
+            --canvas: #f5f7fb;
+            --blue: #315eea;
+            --blue-dark: #244bc5;
+            --green: #157b55;
+            --red: #b42318;
+            --amber: #9a6700;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--canvas);
+            color: var(--ink);
+            font: 15px/1.5 "Segoe UI", Arial, sans-serif;
+        }
+        button, input, select { font: inherit; }
+        button { cursor: pointer; }
+        :focus-visible { outline: 3px solid #93adff; outline-offset: 2px; }
+        .shell { max-width: 1440px; min-height: 100vh; margin: auto; }
+        .sidebar {
+            position: fixed;
+            inset: 0 auto 0 max(0px, calc((100vw - 1440px) / 2));
+            display: flex;
+            width: 245px;
+            flex-direction: column;
+            padding: 26px 18px;
+            border-right: 1px solid var(--line);
+            background: var(--paper);
+        }
+        .brand { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 750; }
+        .brand-mark {
+            display: grid;
+            width: 38px;
+            height: 38px;
+            place-items: center;
+            border-radius: 11px;
+            background: var(--blue);
+            color: white;
+            font-weight: 800;
+        }
+        .location { margin: 5px 0 34px 50px; color: var(--muted); font-size: 12px; }
+        .nav-label { margin: 0 0 10px 10px; color: #858fa1; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+        .nav { display: grid; gap: 7px; }
+        .nav button {
+            min-height: 44px;
+            padding: 0 12px;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: #475467;
+            text-align: left;
+        }
+        .nav button:hover { background: #f4f6fb; }
+        .nav button[aria-current="page"] { background: #edf2ff; color: #244bc5; font-weight: 700; }
+        .sidebar-bottom { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line); }
+        .owner { display: flex; align-items: center; gap: 10px; }
+        .avatar {
+            display: grid;
+            width: 36px;
+            height: 36px;
+            place-items: center;
+            border-radius: 50%;
+            background: #e9edff;
+            color: #3154c8;
+            font-weight: 700;
+        }
+        .owner-copy { display: grid; }
+        .owner-copy small { color: var(--muted); }
+        main { margin-left: 245px; padding: 0 38px 35px; }
+        .topbar {
+            display: flex;
+            min-height: 68px;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--line);
+            color: var(--muted);
+            font-size: 13px;
+        }
+        .topbar strong { color: var(--ink); }
+        .prototype-tag {
+            padding: 5px 10px;
+            border: 1px solid #d5defe;
+            border-radius: 20px;
+            background: #f1f4ff;
+            color: #3154c8;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 28px 0 22px; }
+        .eyebrow { margin: 0 0 5px; color: #667085; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+        h1, h2, p { margin-top: 0; }
+        h1 { margin-bottom: 5px; font-size: clamp(24px, 3vw, 31px); letter-spacing: -.5px; }
+        .subheading { margin: 0; color: var(--muted); }
+        .primary, .secondary, .danger, .quiet {
+            display: inline-flex;
+            min-height: 40px;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 0 15px;
+            border: 1px solid transparent;
+            border-radius: 7px;
+            font-weight: 700;
+        }
+        .primary { background: var(--blue); color: white; }
+        .primary:hover { background: var(--blue-dark); }
+        .secondary { border-color: #d0d5dd; background: white; color: #344054; }
+        .danger { border-color: #fecdca; background: #fff6f5; color: var(--red); }
+        .quiet { border-color: transparent; background: transparent; color: #475467; }
+        .notice {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 18px;
+            padding: 12px 15px;
+            border: 1px solid #f2d394;
+            border-radius: 8px;
+            background: #fff9eb;
+            color: #734f00;
+        }
+        .notice strong { color: #603f00; }
+        .notice a { margin-left: auto; color: #3154c8; font-weight: 700; }
+        .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+        .summary-card, .panel, .notes-card, .login-card {
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--paper);
+            box-shadow: 0 2px 8px #10182808;
+        }
+        .summary-card { padding: 15px 17px; }
+        .summary-card span { display: block; color: var(--muted); font-size: 12px; }
+        .summary-card strong { display: block; margin-top: 4px; font-size: 24px; }
+        .summary-card .low { color: var(--red); }
+        .panel { margin-bottom: 18px; overflow: hidden; }
+        .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; }
+        .panel-heading h2 { margin: 0; font-size: 17px; }
+        .panel-heading p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+        .entry-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; padding: 0 20px 17px; }
+        .field { display: grid; align-content: start; gap: 6px; }
+        .field label { color: #344054; font-size: 12px; font-weight: 700; }
+        .field input, .field select, .search input, .login-card input {
+            width: 100%;
+            min-height: 40px;
+            padding: 0 10px;
+            border: 1px solid #d0d5dd;
+            border-radius: 6px;
+            background: white;
+            color: #344054;
+        }
+        .field input::placeholder, .search input::placeholder { color: #98a2b3; }
+        .field small { min-height: 16px; color: var(--muted); font-size: 10px; }
+        .form-actions { display: flex; flex-wrap: wrap; gap: 9px; grid-column: 1 / -1; padding-top: 2px; }
+        .table-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 20px; border-top: 1px solid var(--line); }
+        .table-tools strong { font-size: 14px; }
+        .search { display: flex; width: min(290px, 48%); align-items: center; gap: 8px; }
+        .search input { min-width: 0; }
+        .table-wrap { width: 100%; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        thead { background: #f9fafb; }
+        th, td { padding: 12px 16px; border-top: 1px solid #eaecf0; border-bottom: 1px solid #eaecf0; white-space: nowrap; }
+        th { color: #667085; font-size: 10px; letter-spacing: .45px; }
+        td { color: #344054; font-size: 12px; }
+        tbody tr:last-child td { border-bottom: 0; }
+        tbody tr.low-stock { background: #fffaf0; }
+        .item-name { font-weight: 700; }
+        .category { color: var(--muted); }
+        .stock-status { display: inline-flex; padding: 3px 8px; border-radius: 20px; background: #ecfdf3; color: var(--green); font-size: 10px; font-weight: 700; }
+        .stock-status.low { background: #fff1f0; color: var(--red); }
+        .table-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+        .note-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #e5484d; }
+        .screen { display: none; }
+        .screen.active { display: block; }
+        .login-shell { display: grid; min-height: calc(100vh - 110px); place-items: center; padding: 35px 0; }
+        .login-card { width: min(430px, 100%); padding: 30px; }
+        .login-card .brand { margin-bottom: 30px; }
+        .login-card h1 { font-size: 25px; }
+        .login-card .subheading { margin-bottom: 24px; }
+        .login-card form { display: grid; gap: 16px; }
+        .login-card .primary { width: 100%; margin-top: 5px; }
+        .login-help { margin: 18px 0 0; color: var(--muted); font-size: 11px; text-align: center; }
+        .notes-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+        .notes-card { padding: 17px; }
+        .notes-card strong { display: block; margin-bottom: 7px; }
+        .notes-card p { margin: 0; color: var(--muted); font-size: 12px; }
+        .test-callout { margin-top: 16px; padding: 16px; border: 1px dashed #98a2b3; border-radius: 9px; background: #fcfcfd; }
+        .test-callout h2 { margin-bottom: 7px; font-size: 16px; }
+        .test-callout p { margin-bottom: 6px; color: #475467; font-size: 13px; }
+        .test-callout strong { color: var(--ink); }
+        .page-footer { padding-top: 16px; color: #98a2b3; font-size: 11px; }
+        @media (max-width: 1100px) {
+            .sidebar { width: 210px; }
+            main { margin-left: 210px; padding-right: 22px; padding-left: 22px; }
+            .entry-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        @media (max-width: 720px) {
+            .sidebar { position: static; width: 100%; padding: 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+            .brand { font-size: 17px; }
+            .location { margin: 3px 0 12px 50px; }
+            .nav-label, .sidebar-bottom { display: none; }
+            .nav { display: flex; overflow-x: auto; }
+            .nav button { min-height: 38px; flex: 0 0 auto; padding: 0 10px; font-size: 12px; }
+            main { margin: 0; padding: 0 14px 22px; }
+            .topbar { min-height: 52px; }
+            .heading { align-items: flex-start; flex-direction: column; margin: 22px 0 17px; }
+            .heading .primary { min-height: 37px; }
+            .summary { grid-template-columns: 1fr 1fr; gap: 9px; }
+            .summary-card:last-child { grid-column: 1 / -1; }
+            .entry-form { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 14px 14px; }
+            .panel-heading, .table-tools { align-items: flex-start; flex-direction: column; padding: 15px; }
+            .search { width: 100%; }
+            table { min-width: 760px; }
+            .notes-grid { grid-template-columns: 1fr; }
+        }
+        @media print {
+            body { background: #fff; }
+            .sidebar, .nav, .form-actions, .search, .prototype-tag { display: none !important; }
+            main { margin: 0; padding: 0; }
+            .screen { display: block !important; break-after: page; }
+            .panel, .summary-card, .notes-card, .login-card { box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+<div class="shell">
+    <aside class="sidebar">
+        <div class="brand"><span class="brand-mark">T</span><span>Stock Manager</span></div>
+        <p class="location">Tumaini Stationers · Eldoret</p>
+        <p class="nav-label">WORKSPACE</p>
+        <nav class="nav" aria-label="Prototype screens">
+            <button type="button" class="screen-link" aria-current="page" data-screen="stock-screen">Stock Entry</button>
+            <button type="button" class="screen-link" data-screen="login-screen">Login Screen</button>
+            <button type="button" class="screen-link" data-screen="notes-screen">Design Notes &amp; Test</button>
+        </nav>
+        <div class="sidebar-bottom">
+            <div class="owner">
+                <span class="avatar" aria-hidden="true">OW</span>
+                <span class="owner-copy"><strong>Owner</strong><small>Owner controls enabled</small></span>
+            </div>
+        </div>
+    </aside>
+
+    <main>
+        <header class="topbar">
+            <span>Workspace <span aria-hidden="true">/</span> <strong id="breadcrumb">Stock Entry</strong></span>
+            <span class="prototype-tag">INTERACTIVE PROTOTYPE</span>
+        </header>
+
+        <section class="screen active" id="stock-screen" aria-labelledby="stock-title">
+            <div class="heading">
+                <div>
+                    <p class="eyebrow">INVENTORY</p>
+                    <h1 id="stock-title">Stock Entry</h1>
+                    <p class="subheading">Add, update and find stationery items.</p>
+                </div>
+                <button class="primary" type="button" id="reorder-shortcut">View reorder list</button>
+            </div>
+
+            <div class="notice" role="status" id="low-stock-notice">
+                <span aria-hidden="true">!</span>
+                <span><strong>3 items need re-ordering.</strong> Their quantity is at or below the reorder level.</span>
+                <a href="#items-table">View items</a>
+            </div>
+
+            <section class="summary" aria-label="Stock summary">
+                <article class="summary-card"><span>Items in stock list</span><strong id="item-total">5</strong></article>
+                <article class="summary-card"><span>Need re-ordering</span><strong class="low" id="reorder-total">3</strong></article>
+                <article class="summary-card"><span>Categories</span><strong>4</strong></article>
+            </section>
+
+            <section class="panel" aria-labelledby="entry-heading">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="entry-heading">Item details</h2>
+                        <p>Enter clear, complete details before saving.</p>
+                    </div>
+                </div>
+                <form class="entry-form" id="item-form">
+                    <div class="field">
+                        <label for="item-code">Item code</label>
+                        <input id="item-code" name="item_code" type="text" placeholder="e.g. PAP-001" required>
+                        <small>Unique code for this item</small>
+                    </div>
+                    <div class="field">
+                        <label for="item-name">Item name</label>
+                        <input id="item-name" name="item_name" type="text" placeholder="e.g. A4 Paper Ream" required>
+                        <small>Use the name staff know</small>
+                    </div>
+                    <div class="field">
+                        <label for="category">Category</label>
+                        <select id="category" name="category" required>
+                            <option value="">Choose category</option>
+                            <option>Paper</option>
+                            <option>Writing</option>
+                            <option>Files</option>
+                            <option>Other</option>
+                        </select>
+                        <small>Select one category</small>
+                    </div>
+                    <div class="field">
+                        <label for="unit-price">Unit price (KES)</label>
+                        <input id="unit-price" name="unit_price" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required>
+                        <small>Enter a positive amount</small>
+                    </div>
+                    <div class="field">
+                        <label for="quantity">Quantity in stock</label>
+                        <input id="quantity" name="quantity" type="number" min="0" step="1" inputmode="numeric" placeholder="0" required>
+                        <small>Whole units only</small>
+                    </div>
+                    <div class="field">
+                        <label for="reorder-level">Reorder level</label>
+                        <input id="reorder-level" name="reorder_level" type="number" min="0" step="1" inputmode="numeric" placeholder="0" required>
+                        <small>Alert when stock is at or below</small>
+                    </div>
+                    <div class="form-actions">
+                        <button class="primary" type="submit">Save</button>
+                        <button class="secondary" type="button" id="update-button">Update</button>
+                        <button class="danger" type="button" id="delete-button">Delete</button>
+                        <button class="quiet" type="reset">Clear</button>
+                    </div>
+                </form>
+
+                <div class="table-tools">
+                    <strong id="items-table">Current items</strong>
+                    <label class="search">
+                        <span class="sr-only">Search items by name</span>
+                        <input id="item-search" type="search" placeholder="Type part of an item name...">
+                    </label>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th scope="col">ITEM CODE</th>
+                            <th scope="col">ITEM NAME</th>
+                            <th scope="col">CATEGORY</th>
+                            <th scope="col">UNIT PRICE</th>
+                            <th scope="col">QTY IN STOCK</th>
+                            <th scope="col">REORDER LEVEL</th>
+                            <th scope="col">STATUS</th>
+                        </tr>
+                        </thead>
+                        <tbody id="items-body">
+                        <tr data-name="A4 Paper Ream">
+                            <td>—</td><td class="item-name">A4 Paper Ream</td><td class="category">Paper</td><td>—</td><td>40</td><td>20</td><td><span class="stock-status">In stock</span></td>
+                        </tr>
+                        <tr class="low-stock" data-name="Ballpoint Pens Box">
+                            <td>—</td><td class="item-name">Ballpoint Pens Box</td><td class="category">Writing</td><td>—</td><td>12</td><td>15</td><td><span class="stock-status low">Re-order</span></td>
+                        </tr>
+                        <tr class="low-stock" data-name="Box File">
+                            <td>—</td><td class="item-name">Box File</td><td class="category">Files</td><td>—</td><td>8</td><td>10</td><td><span class="stock-status low">Re-order</span></td>
+                        </tr>
+                        <tr data-name="Stapler">
+                            <td>—</td><td class="item-name">Stapler</td><td class="category">Other</td><td>—</td><td>25</td><td>5</td><td><span class="stock-status">In stock</span></td>
+                        </tr>
+                        <tr class="low-stock" data-name="Marker Pens Set">
+                            <td>—</td><td class="item-name">Marker Pens Set</td><td class="category">Writing</td><td>—</td><td>6</td><td>10</td><td><span class="stock-status low">Re-order</span></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="table-foot">
+                    <span><span class="note-dot" aria-hidden="true"></span>Re-order when quantity is equal to or below the level.</span>
+                    <span>Supplier list: item code, name, quantity and reorder level.</span>
+                </div>
+            </section>
+            <p class="page-footer">Prototype only: changes made here are temporary and are not saved to a database.</p>
+        </section>
+
+        <section class="screen" id="login-screen" aria-labelledby="login-title">
+            <div class="login-shell">
+                <div class="login-card">
+                    <div class="brand"><span class="brand-mark">T</span><span>Stock Manager</span></div>
+                    <p class="eyebrow">TUMAINI STATIONERS · ELDORET</p>
+                    <h1 id="login-title">Welcome back</h1>
+                    <p class="subheading">Sign in to manage stationery stock.</p>
+                    <form id="login-form">
+                        <div class="field">
+                            <label for="username">User name</label>
+                            <input id="username" name="username" type="text" autocomplete="username" placeholder="Enter your user name" required>
+                        </div>
+                        <div class="field">
+                            <label for="password">Password</label>
+                            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+                        </div>
+                        <button class="primary" type="submit">Login</button>
+                    </form>
+                    <p class="login-help">Ask the owner for access if you do not have an account.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="screen" id="notes-screen" aria-labelledby="notes-title">
+            <div class="heading">
+                <div>
+                    <p class="eyebrow">DESIGN RATIONALE</p>
+                    <h1 id="notes-title">Design notes &amp; prototype test</h1>
+                    <p class="subheading">Interface principles and evidence from a one-person usability check.</p>
+                </div>
+            </div>
+            <div class="notes-grid">
+                <article class="notes-card">
+                    <strong>Consistency</strong>
+                    <p>Both screens use the same Stock Manager name, blue primary button, type style and clear field labels. The active navigation state identifies the current screen.</p>
+                </article>
+                <article class="notes-card">
+                    <strong>Simplicity</strong>
+                    <p>Item fields are grouped together, the category choices are limited to the four requested options, and each action has a plain-language label. Search accepts part of an item name.</p>
+                </article>
+                <article class="notes-card">
+                    <strong>Feedback</strong>
+                    <p>The stock list shows a Re-order badge and notice when quantity is at or below its level. Unit-price and quantity fields state their expected format before entry.</p>
+                </article>
+            </div>
+            <div class="test-callout">
+                <h2>One-person prototype test — awaiting participant</h2>
+                <p><strong>Try:</strong> Find “Ballpoint Pens Box” by typing only “ball”, identify which items need re-ordering, then locate the unit-price field.</p>
+                <p><strong>Record:</strong> two things the participant found clear or confusing, then revise one screen element in response. The before/after comparison and test result will be added after the participant review; no test result is claimed yet.</p>
+            </div>
+            <p class="page-footer">The screen is a visual prototype, not a connected stock database or login system.</p>
+        </section>
+
+        <div id="prototype-status" class="sr-only" role="status" aria-live="polite"></div>
+    </main>
+</div>
+<style>
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+</style>
+<script>
+    const screenLinks = Array.from(document.querySelectorAll(".screen-link"));
+    const screens = Array.from(document.querySelectorAll(".screen"));
+    const breadcrumb = document.getElementById("breadcrumb");
+    const status = document.getElementById("prototype-status");
+    const search = document.getElementById("item-search");
+    const rows = Array.from(document.querySelectorAll("#items-body tr"));
+
+    screenLinks.forEach((link) => {
+        link.addEventListener("click", () => {
+            const nextId = link.dataset.screen;
+            screens.forEach((screen) => screen.classList.toggle("active", screen.id === nextId));
+            screenLinks.forEach((item) => item.removeAttribute("aria-current"));
+            link.setAttribute("aria-current", "page");
+            breadcrumb.textContent = link.textContent.trim();
+            document.getElementById(nextId).querySelector("h1").focus?.();
+        });
+    });
+
+    search.addEventListener("input", () => {
+        const query = search.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        rows.forEach((row) => {
+            const matches = row.dataset.name.toLocaleLowerCase().includes(query);
+            row.hidden = !matches;
+            if (matches) visible += 1;
+        });
+        status.textContent = `${visible} item${visible === 1 ? "" : "s"} shown.`;
+    });
+
+    document.getElementById("item-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!event.currentTarget.reportValidity()) return;
+        status.textContent = "Prototype only: item details validated but not saved.";
+        window.alert("Prototype only: item details passed the form checks but were not saved.");
+    });
+
+    document.getElementById("update-button").addEventListener("click", () => {
+        window.alert("Select an item from the list before updating it. This prototype does not save changes.");
+    });
+    document.getElementById("delete-button").addEventListener("click", () => {
+        window.alert("Owner-only action. Sign in as the owner in the finished application. This prototype does not delete items.");
+    });
+    document.getElementById("reorder-shortcut").addEventListener("click", () => {
+        search.value = "";
+        rows.forEach((row) => { row.hidden = !row.classList.contains("low-stock"); });
+        status.textContent = "Showing items at or below their reorder level.";
+        document.getElementById("items-table").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    document.getElementById("item-form").addEventListener("reset", () => {
+        window.setTimeout(() => { status.textContent = "Form cleared."; }, 0);
+    });
+    document.getElementById("login-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!event.currentTarget.reportValidity()) return;
+        window.alert("Prototype only: login details are not checked or stored.");
+    });
+</script>
+</body>
+</html>

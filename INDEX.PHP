@@ -1,45 +1,84 @@
 <?php
 require_once __DIR__ . "/db.php";
-
-$search = trim($_GET["search"] ?? "");
-
-$summaryResult = $conn->query(
-    "SELECT
-        COUNT(*) AS total,
-        COALESCE(SUM(gender = 'Male'), 0) AS male,
-        COALESCE(SUM(gender = 'Female'), 0) AS female,
-        COALESCE(SUM(membership_duration = '5 Years'), 0) AS five_year
-     FROM EmployeeTable"
-);
-$summary = $summaryResult->fetch_assoc();
-
-$employeeSql = "SELECT id, first_name, last_name, email, phone_number,
-                       gender, membership_duration, created_at
-                FROM EmployeeTable";
-if ($search !== "") {
-    $employeeSql .= " WHERE first_name LIKE ? OR last_name LIKE ?
-                      OR email LIKE ? OR phone_number LIKE ?";
-}
-$employeeSql .= " ORDER BY created_at DESC, id DESC LIMIT 100";
-
-$employeeStatement = $conn->prepare($employeeSql);
-if ($search !== "") {
-    $searchTerm = "%" . $search . "%";
-    $employeeStatement->bind_param(
-        "ssss",
-        $searchTerm,
-        $searchTerm,
-        $searchTerm,
-        $searchTerm
-    );
-}
-$employeeStatement->execute();
-$employees = $employeeStatement->get_result();
+require_once __DIR__ . "/auth.php";
 
 function escapeHtml($value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES, "UTF-8");
 }
+
+$userCountResult = $conn->query("SELECT COUNT(*) AS total FROM StockUsers");
+$needsSetup = (int) $userCountResult->fetch_assoc()["total"] === 0;
+$showSignup = !$needsSetup && ($_GET["signup"] ?? "") === "1";
+$currentUser = currentUser();
+$searchValue = $_GET["search"] ?? "";
+$search = is_string($searchValue) ? trim($searchValue) : "";
+$editingItem = null;
+$items = null;
+$totalItems = 0;
+$lowStockCount = 0;
+
+if ($currentUser !== null) {
+    $summaryResult = $conn->query(
+        "SELECT COUNT(*) AS total,
+                COALESCE(SUM(quantity <= reorder_level), 0) AS low_stock
+         FROM StockItems"
+    );
+    $summary = $summaryResult->fetch_assoc();
+    $totalItems = (int) $summary["total"];
+    $lowStockCount = (int) $summary["low_stock"];
+
+    $itemSql = "SELECT id, item_code, item_name, category, unit_price,
+                       quantity, reorder_level
+                FROM StockItems";
+    if ($search !== "") {
+        $itemSql .= " WHERE item_name LIKE ? OR item_code LIKE ?";
+    }
+    $itemSql .= " ORDER BY item_name ASC, id ASC";
+
+    $itemStatement = $conn->prepare($itemSql);
+    if ($search !== "") {
+        $searchTerm = "%" . $search . "%";
+        $itemStatement->bind_param("ss", $searchTerm, $searchTerm);
+    }
+    $itemStatement->execute();
+    $items = $itemStatement->get_result();
+
+    $editId = filter_var($_GET["edit"] ?? null, FILTER_VALIDATE_INT);
+    if ($editId !== false && $editId !== null && $editId > 0) {
+        $editStatement = $conn->prepare(
+            "SELECT id, item_code, item_name, category, unit_price,
+                    quantity, reorder_level
+             FROM StockItems WHERE id = ?"
+        );
+        $editStatement->bind_param("i", $editId);
+        $editStatement->execute();
+        $editingItem = $editStatement->get_result()->fetch_assoc() ?: null;
+        $editStatement->close();
+    }
+}
+
+$messages = [
+    "saved" => "Item saved successfully.",
+    "updated" => "Item updated successfully.",
+    "deleted" => "Item deleted successfully.",
+    "staff-added" => "Staff account created successfully.",
+    "invalid" => "Please check the item details and try again.",
+    "duplicate" => "That item code is already in use.",
+    "not-found" => "That item could not be found.",
+    "owner-only" => "Only the owner can delete stock items.",
+    "login-required" => "Please sign in to continue.",
+    "login-failed" => "The user name or password was not correct.",
+    "setup-closed" => "Owner setup has already been completed.",
+    "setup-invalid" => "Choose a user name and a password of at least 12 characters. Passwords must match.",
+    "signup-invalid" => "Choose a user name and a password of at least 12 characters. Passwords must match.",
+    "signup-duplicate" => "That user name is already in use.",
+    "staff-invalid" => "Choose a user name and a password of at least 12 characters.",
+    "staff-duplicate" => "That user name is already in use.",
+    "csrf" => "Your session expired. Please try again."
+];
+$noticeKey = $_GET["error"] ?? (($_GET["saved"] ?? "") === "1" ? "saved" : "");
+$notice = $messages[$noticeKey] ?? "";
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -47,236 +86,301 @@ function escapeHtml($value): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#f5f7fb">
-    <title>Dashboard | BioData</title>
+    <title>Stock Manager | Tumaini Stationers</title>
     <link rel="stylesheet" href="STYLE.css">
 </head>
 <body class="dashboard-page">
-<div class="app-shell">
-    <aside class="sidebar">
-        <a class="brand" href="INDEX.PHP" aria-label="BioData home">
-            <span class="brand-mark">B</span>
-            <span class="brand-name">bio<span>data</span></span>
-        </a>
-
-        <p class="nav-caption">WORKSPACE</p>
-        <nav class="side-nav" aria-label="Main navigation">
-            <a class="nav-link active" href="#overview">
-                <span class="nav-icon" aria-hidden="true">⌂</span> Dashboard
+<?php if ($currentUser === null): ?>
+    <main class="auth-page">
+        <section class="auth-card" aria-labelledby="auth-title">
+            <a class="brand auth-brand" href="INDEX.PHP" aria-label="Stock Manager home">
+                <span class="brand-mark">T</span>
+                <span class="brand-name">Stock<span>Manager</span></span>
             </a>
-            <a class="nav-link" href="#employees">
-                <span class="nav-icon" aria-hidden="true">▤</span> Employees
-            </a>
-            <button class="nav-link nav-button" type="button" data-open-dialog>
-                <span class="nav-icon" aria-hidden="true">＋</span> Add employee
-            </button>
-        </nav>
-
-        <div class="sidebar-bottom">
-            <div class="help-card">
-                <span class="help-icon" aria-hidden="true">i</span>
-                <strong>Manage your team</strong>
-                <p>Keep employee information organized in one place.</p>
-            </div>
-            <div class="profile">
-                <span class="avatar">AD</span>
-                <span class="profile-copy"><strong>Administrator</strong><small>Workspace</small></span>
-                <span class="profile-menu" aria-hidden="true">···</span>
-            </div>
-        </div>
-    </aside>
-
-    <main class="main-content" id="overview">
-        <header class="topbar">
-            <div class="breadcrumb"><span>Workspace</span><span class="crumb-separator">/</span><strong>Dashboard</strong></div>
-            <div class="topbar-actions">
-                <span class="today-date"><?= date("D, M j, Y") ?></span>
-                <span class="top-avatar" title="Administrator">AD</span>
-            </div>
-        </header>
-
-        <section class="page-heading">
-            <div>
-                <p class="eyebrow">EMPLOYEE MANAGEMENT</p>
-                <h1>Good day, Administrator <span class="wave" aria-hidden="true">✦</span></h1>
-                <p class="page-subtitle">Here’s what’s happening with your team today.</p>
-            </div>
-            <button class="button button-primary" type="button" data-open-dialog>
-                <span aria-hidden="true">＋</span> Add employee
-            </button>
-        </section>
-
-        <?php if (($_GET["saved"] ?? "") === "1"): ?>
-            <div class="success-notice" role="status">
-                <span class="success-check" aria-hidden="true">✓</span>
-                Employee record added successfully.
-            </div>
-        <?php endif; ?>
-
-        <section class="stats-grid" aria-label="Employee statistics">
-            <article class="stat-card stat-card-total">
-                <div class="stat-top"><span>Total employees</span><span class="stat-icon icon-blue" aria-hidden="true">▤</span></div>
-                <div class="stat-value"><?= number_format((int) $summary["total"]) ?></div>
-                <div class="stat-note"><span class="note-dot blue-dot"></span> In your employee records</div>
-            </article>
-            <article class="stat-card">
-                <div class="stat-top"><span>Male employees</span><span class="stat-icon icon-violet" aria-hidden="true">♙</span></div>
-                <div class="stat-value"><?= number_format((int) $summary["male"]) ?></div>
-                <div class="stat-note"><span class="note-dot violet-dot"></span> <?= (int) $summary["total"] > 0 ? number_format(((int) $summary["male"] / (int) $summary["total"]) * 100, 1) : "0" ?>% of your team</div>
-            </article>
-            <article class="stat-card">
-                <div class="stat-top"><span>Female employees</span><span class="stat-icon icon-orange" aria-hidden="true">♙</span></div>
-                <div class="stat-value"><?= number_format((int) $summary["female"]) ?></div>
-                <div class="stat-note"><span class="note-dot orange-dot"></span> <?= (int) $summary["total"] > 0 ? number_format(((int) $summary["female"] / (int) $summary["total"]) * 100, 1) : "0" ?>% of your team</div>
-            </article>
-            <article class="stat-card">
-                <div class="stat-top"><span>5-year members</span><span class="stat-icon icon-green" aria-hidden="true">✦</span></div>
-                <div class="stat-value"><?= number_format((int) $summary["five_year"]) ?></div>
-                <div class="stat-note"><span class="note-dot green-dot"></span> Long-term membership</div>
-            </article>
-        </section>
-
-        <section class="employees-panel" id="employees">
-            <div class="panel-heading">
-                <div>
-                    <h2>Employee directory</h2>
-                    <p>Browse and search employee bio-data.</p>
+            <p class="eyebrow">TUMAINI STATIONERS · ELDORET</p>
+            <?php if ($notice !== ""): ?>
+                <div class="form-notice <?= $noticeKey === "saved" ? "notice-success" : "notice-error" ?>" role="alert">
+                    <?= escapeHtml($notice) ?>
                 </div>
-                <form class="search-form" method="get" action="INDEX.PHP" role="search">
-                    <label class="sr-only" for="employee-search">Search employees</label>
-                    <span class="search-icon" aria-hidden="true">⌕</span>
-                    <input id="employee-search" type="search" name="search" value="<?= escapeHtml($search) ?>" placeholder="Search employees...">
-                    <?php if ($search !== ""): ?>
-                        <a class="clear-search" href="INDEX.PHP" aria-label="Clear search">×</a>
-                    <?php endif; ?>
+            <?php endif; ?>
+
+            <?php if ($needsSetup): ?>
+                <h1 id="auth-title">Set up the owner account</h1>
+                <p class="auth-subtitle">Create the first owner login. This one-time setup is then disabled.</p>
+                <form action="ACCOUNT.PHP" method="post" class="auth-form">
+                    <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="setup">
+                    <div class="form-field">
+                        <label for="setup-username">Owner user name</label>
+                        <input id="setup-username" name="username" type="text" minlength="3" maxlength="60" autocomplete="username" required autofocus>
+                    </div>
+                    <div class="form-field">
+                        <label for="setup-password">Password</label>
+                        <input id="setup-password" name="password" type="password" minlength="12" autocomplete="new-password" aria-describedby="password-help" required>
+                        <small id="password-help">Use at least 12 characters.</small>
+                    </div>
+                    <div class="form-field">
+                        <label for="setup-confirm">Confirm password</label>
+                        <input id="setup-confirm" name="password_confirm" type="password" minlength="12" autocomplete="new-password" required>
+                    </div>
+                    <button class="button button-primary" type="submit">Create owner account</button>
                 </form>
-            </div>
-
-            <div class="table-wrap">
-                <table class="employee-table">
-                    <thead>
-                    <tr>
-                        <th>EMPLOYEE</th>
-                        <th>PHONE NUMBER</th>
-                        <th>GENDER</th>
-                        <th>MEMBERSHIP</th>
-                        <th>DATE ADDED</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <?php if ($employees->num_rows === 0): ?>
-                        <tr>
-                            <td class="empty-state" colspan="5">
-                                <span class="empty-icon" aria-hidden="true">▤</span>
-                                <strong><?= $search === "" ? "No employees yet" : "No employees found" ?></strong>
-                                <span><?= $search === "" ? "Add your first employee to get started." : "Try searching by another name, email or phone." ?></span>
-                            </td>
-                        </tr>
-                    <?php else: ?>
-                        <?php while ($employee = $employees->fetch_assoc()): ?>
-                            <?php
-                            $fullName = $employee["first_name"] . " " . $employee["last_name"];
-                            $initials = strtoupper(
-                                substr($employee["first_name"], 0, 1) .
-                                substr($employee["last_name"], 0, 1)
-                            );
-                            ?>
-                            <tr>
-                                <td>
-                                    <div class="employee-cell">
-                                        <span class="employee-avatar"><?= escapeHtml($initials) ?></span>
-                                        <span class="employee-copy">
-                                            <strong><?= escapeHtml($fullName) ?></strong>
-                                            <small><?= escapeHtml($employee["email"]) ?></small>
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="muted-cell"><?= escapeHtml($employee["phone_number"]) ?></td>
-                                <td><span class="gender-badge <?= strtolower(escapeHtml($employee["gender"])) ?>"><?= escapeHtml($employee["gender"]) ?></span></td>
-                                <td><span class="membership-badge"><?= escapeHtml($employee["membership_duration"]) ?></span></td>
-                                <td class="muted-cell"><?= date("M j, Y", strtotime($employee["created_at"])) ?></td>
-                            </tr>
-                        <?php endwhile; ?>
-                    <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-            <footer class="table-footer">
-                <span>Showing <strong><?= number_format($employees->num_rows) ?></strong><?= $employees->num_rows === 100 ? " latest" : "" ?> employee<?= $employees->num_rows === 1 ? "" : "s" ?><?= $search !== "" ? " matching “" . escapeHtml($search) . "”" : "" ?></span>
-                <span class="secure-note"><span class="secure-dot"></span> Employee records</span>
-            </footer>
+            <?php elseif ($showSignup): ?>
+                <h1 id="auth-title">Create a staff account</h1>
+                <p class="auth-subtitle">Sign up for staff access to manage stationery stock.</p>
+                <form action="ACCOUNT.PHP" method="post" class="auth-form">
+                    <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="signup">
+                    <div class="form-field">
+                        <label for="signup-username">User name</label>
+                        <input id="signup-username" name="username" type="text" minlength="3" maxlength="60" autocomplete="username" required autofocus>
+                    </div>
+                    <div class="form-field">
+                        <label for="signup-password">Password</label>
+                        <input id="signup-password" name="password" type="password" minlength="12" autocomplete="new-password" aria-describedby="signup-password-help" required>
+                        <small id="signup-password-help">Use at least 12 characters.</small>
+                    </div>
+                    <div class="form-field">
+                        <label for="signup-confirm">Confirm password</label>
+                        <input id="signup-confirm" name="password_confirm" type="password" minlength="12" autocomplete="new-password" required>
+                    </div>
+                    <button class="button button-primary" type="submit">Sign up</button>
+                </form>
+                <p class="auth-switch">Already have an account? <a href="INDEX.PHP">Log in</a></p>
+            <?php else: ?>
+                <h1 id="auth-title">Welcome back</h1>
+                <p class="auth-subtitle">Sign in to manage stationery stock.</p>
+                <form action="ACCOUNT.PHP" method="post" class="auth-form">
+                    <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="login">
+                    <div class="form-field">
+                        <label for="username">User name</label>
+                        <input id="username" name="username" type="text" maxlength="60" autocomplete="username" required autofocus>
+                    </div>
+                    <div class="form-field">
+                        <label for="password">Password</label>
+                        <input id="password" name="password" type="password" autocomplete="current-password" required>
+                    </div>
+                    <button class="button button-primary" type="submit">Login</button>
+                </form>
+                <p class="auth-switch">New here? <a href="INDEX.PHP?signup=1">Sign up</a></p>
+            <?php endif; ?>
         </section>
-
-        <footer class="page-footer">© <?= date("Y") ?> BioData <span>·</span> Employee information management</footer>
     </main>
-</div>
+<?php else: ?>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <a class="brand" href="INDEX.PHP" aria-label="Stock Manager home">
+                <span class="brand-mark">T</span>
+                <span class="brand-name">Stock<span>Manager</span></span>
+            </a>
+            <p class="nav-caption">TUMAINI STATIONERS</p>
+            <nav class="side-nav" aria-label="Main navigation">
+                <a class="nav-link active" href="INDEX.PHP"><span class="nav-icon" aria-hidden="true">⌂</span> Stock overview</a>
+                <a class="nav-link" href="REPORT.PHP?type=stock"><span class="nav-icon" aria-hidden="true">▤</span> Stock list report</a>
+                <a class="nav-link" href="REPORT.PHP?type=reorder"><span class="nav-icon" aria-hidden="true">!</span> Reorder report<?= $lowStockCount > 0 ? " (" . $lowStockCount . ")" : "" ?></a>
+                <a class="nav-link" href="#item-entry"><span class="nav-icon" aria-hidden="true">＋</span> Add item</a>
+            </nav>
+            <?php if ($currentUser["role"] === "owner"): ?>
+                <section class="sidebar-help" aria-labelledby="staff-heading">
+                    <h2 id="staff-heading">Add a staff login</h2>
+                    <form action="ACCOUNT.PHP" method="post" class="staff-form">
+                        <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                        <input type="hidden" name="action" value="add-staff">
+                        <label class="sr-only" for="staff-username">Staff user name</label>
+                        <input id="staff-username" name="username" type="text" minlength="3" maxlength="60" placeholder="User name" required>
+                        <label class="sr-only" for="staff-password">Staff password</label>
+                        <input id="staff-password" name="password" type="password" minlength="12" placeholder="Password (12+ characters)" required>
+                        <button class="button button-secondary" type="submit">Create staff account</button>
+                    </form>
+                </section>
+            <?php endif; ?>
+            <div class="sidebar-bottom">
+                <div class="profile">
+                    <span class="avatar"><?= $currentUser["role"] === "owner" ? "OW" : "ST" ?></span>
+                    <span class="profile-copy"><strong><?= escapeHtml($currentUser["username"]) ?></strong><small><?= escapeHtml(ucfirst($currentUser["role"])) ?></small></span>
+                    <form action="ACCOUNT.PHP" method="post">
+                        <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                        <input type="hidden" name="action" value="logout">
+                        <button class="logout-button" type="submit">Sign out</button>
+                    </form>
+                </div>
+            </div>
+        </aside>
 
-<dialog class="employee-dialog" id="add-employee-dialog" aria-labelledby="dialog-title">
-    <div class="dialog-heading">
-        <div>
-            <p class="eyebrow">NEW RECORD</p>
-            <h2 id="dialog-title">Add employee</h2>
-            <p>Fill in the details to add someone to your directory.</p>
-        </div>
-        <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        <main class="main-content" id="overview">
+            <header class="topbar">
+                <div class="breadcrumb"><span>Stock Manager</span><span class="crumb-separator">/</span><strong>Stock overview</strong></div>
+                <div class="topbar-actions"><span class="today-date"><?= date("D, M j, Y") ?></span></div>
+            </header>
+
+            <section class="page-heading">
+                <div>
+                    <p class="eyebrow">TUMAINI STATIONERS · ELDORET</p>
+                    <h1>Stock overview</h1>
+                    <p class="page-subtitle">See what is in stock and what needs re-ordering.</p>
+                </div>
+                <a class="button button-primary" href="REPORT.PHP?type=reorder">Print reorder list</a>
+            </section>
+
+            <?php if ($notice !== ""): ?>
+                <div class="form-notice <?= in_array($noticeKey, ["saved", "updated", "deleted", "staff-added"], true) ? "notice-success" : "notice-error" ?>" role="status">
+                    <?= escapeHtml($notice) ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($lowStockCount > 0): ?>
+                <div class="reorder-alert" role="status">
+                    <span class="alert-icon" aria-hidden="true">!</span>
+                    <span><strong><?= number_format($lowStockCount) ?> item<?= $lowStockCount === 1 ? "" : "s" ?> need re-ordering.</strong> Quantity is at or below the reorder level.</span>
+                    <a href="REPORT.PHP?type=reorder">View reorder list</a>
+                </div>
+            <?php else: ?>
+                <div class="reorder-alert reorder-clear" role="status">
+                    <span class="alert-icon" aria-hidden="true">✓</span>
+                    <span><strong>No items need re-ordering.</strong> All recorded quantities are above their reorder levels.</span>
+                </div>
+            <?php endif; ?>
+
+            <section class="stats-grid" aria-label="Stock statistics">
+                <article class="stat-card stat-card-total">
+                    <div class="stat-top"><span>Items in stock list</span><span class="stat-icon icon-blue" aria-hidden="true">▤</span></div>
+                    <div class="stat-value"><?= number_format($totalItems) ?></div>
+                    <div class="stat-note">All recorded stationery items</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-top"><span>Need re-ordering</span><span class="stat-icon icon-orange" aria-hidden="true">!</span></div>
+                    <div class="stat-value"><?= number_format($lowStockCount) ?></div>
+                    <div class="stat-note">Quantity ≤ reorder level</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-top"><span>Stock reports</span><span class="stat-icon icon-green" aria-hidden="true">▧</span></div>
+                    <div class="stat-value">2</div>
+                    <div class="stat-note"><a href="REPORT.PHP?type=stock">Stock list</a> · <a href="REPORT.PHP?type=reorder">Reorder list</a></div>
+                </article>
+            </section>
+
+            <section class="employees-panel stock-entry-panel" id="item-entry">
+                <div class="panel-heading">
+                    <div>
+                        <h2><?= $editingItem ? "Update stock item" : "Add a stock item" ?></h2>
+                        <p>Enter item details; unit price is validated as a positive KES amount.</p>
+                    </div>
+                </div>
+                <form action="SAVE.PHP" method="post" class="stock-form">
+                    <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="<?= $editingItem ? "update" : "save" ?>">
+                    <?php if ($editingItem): ?>
+                        <input type="hidden" name="id" value="<?= (int) $editingItem["id"] ?>">
+                    <?php endif; ?>
+                    <div class="form-field">
+                        <label for="item-code">Item code</label>
+                        <input id="item-code" name="item_code" type="text" maxlength="40" value="<?= escapeHtml($editingItem["item_code"] ?? "") ?>" placeholder="e.g. PAPER-A4" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="item-name">Item name</label>
+                        <input id="item-name" name="item_name" type="text" maxlength="150" value="<?= escapeHtml($editingItem["item_name"] ?? "") ?>" placeholder="e.g. A4 Paper Ream" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="category">Category</label>
+                        <select id="category" name="category" required>
+                            <option value="">Choose category</option>
+                            <?php foreach (["Paper", "Writing", "Files", "Other"] as $category): ?>
+                                <option value="<?= escapeHtml($category) ?>" <?= ($editingItem["category"] ?? "") === $category ? "selected" : "" ?>><?= escapeHtml($category) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="unit-price">Unit price (KES)</label>
+                        <input id="unit-price" name="unit_price" type="number" min="0.01" max="99999999.99" step="0.01" inputmode="decimal" value="<?= escapeHtml($editingItem["unit_price"] ?? "") ?>" placeholder="0.00" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="quantity">Quantity in stock</label>
+                        <input id="quantity" name="quantity" type="number" min="0" step="1" inputmode="numeric" value="<?= escapeHtml($editingItem["quantity"] ?? "") ?>" placeholder="0" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="reorder-level">Reorder level</label>
+                        <input id="reorder-level" name="reorder_level" type="number" min="0" step="1" inputmode="numeric" value="<?= escapeHtml($editingItem["reorder_level"] ?? "") ?>" placeholder="0" required>
+                    </div>
+                    <div class="form-actions">
+                        <button class="button button-primary" type="submit"><?= $editingItem ? "Update item" : "Save item" ?></button>
+                        <?php if ($editingItem): ?>
+                            <a class="button button-secondary" href="INDEX.PHP#item-entry">Clear</a>
+                        <?php else: ?>
+                            <button class="button button-secondary" type="reset">Clear</button>
+                        <?php endif; ?>
+                    </div>
+                </form>
+            </section>
+
+            <section class="employees-panel" id="stock-items">
+                <div class="panel-heading">
+                    <div>
+                        <h2>Stock items</h2>
+                        <p>Search by part of an item name or item code.</p>
+                    </div>
+                    <form class="search-form" method="get" action="INDEX.PHP" role="search">
+                        <label class="sr-only" for="stock-search">Search stock items</label>
+                        <span class="search-icon" aria-hidden="true">⌕</span>
+                        <input id="stock-search" type="search" name="search" value="<?= escapeHtml($search) ?>" placeholder="Search items...">
+                        <?php if ($search !== ""): ?><a class="clear-search" href="INDEX.PHP#stock-items" aria-label="Clear search">×</a><?php endif; ?>
+                    </form>
+                </div>
+                <div class="table-wrap">
+                    <table class="employee-table stock-table">
+                        <thead>
+                        <tr>
+                            <th>ITEM CODE</th><th>ITEM NAME</th><th>CATEGORY</th><th>UNIT PRICE</th><th>QTY IN STOCK</th><th>REORDER LEVEL</th><th>STATUS</th><th>ACTIONS</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <?php if ($items->num_rows === 0): ?>
+                            <tr><td class="empty-state" colspan="8">
+                                <strong><?= $search === "" ? "No stock items yet" : "No matching items" ?></strong>
+                                <span><?= $search === "" ? "Add your first item using the form above." : "Try another part of the name or item code." ?></span>
+                            </td></tr>
+                        <?php else: ?>
+                            <?php while ($item = $items->fetch_assoc()): ?>
+                                <?php $needsReorder = (int) $item["quantity"] <= (int) $item["reorder_level"]; ?>
+                                <tr class="<?= $needsReorder ? "low-stock-row" : "" ?>">
+                                    <td class="muted-cell"><?= escapeHtml($item["item_code"]) ?></td>
+                                    <td><strong><?= escapeHtml($item["item_name"]) ?></strong></td>
+                                    <td><span class="membership-badge"><?= escapeHtml($item["category"]) ?></span></td>
+                                    <td class="muted-cell"><?= $item["unit_price"] === null ? "Not set" : "KES " . number_format((float) $item["unit_price"], 2) ?></td>
+                                    <td><?= number_format((int) $item["quantity"]) ?></td>
+                                    <td><?= number_format((int) $item["reorder_level"]) ?></td>
+                                    <td><span class="stock-status <?= $needsReorder ? "stock-status-low" : "stock-status-ok" ?>"><?= $needsReorder ? "Re-order" : "In stock" ?></span></td>
+                                    <td class="row-actions">
+                                        <a class="small-action" href="INDEX.PHP?edit=<?= (int) $item["id"] ?>#item-entry">Edit</a>
+                                        <?php if ($currentUser["role"] === "owner"): ?>
+                                            <form action="SAVE.PHP" method="post" onsubmit="return confirm('Delete this stock item? This cannot be undone.');">
+                                                <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                                                <input type="hidden" name="action" value="delete">
+                                                <input type="hidden" name="id" value="<?= (int) $item["id"] ?>">
+                                                <button class="small-action small-action-delete" type="submit">Delete</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endwhile; ?>
+                        <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <footer class="table-footer">
+                    <span>Showing <strong><?= number_format($items->num_rows) ?></strong> item<?= $items->num_rows === 1 ? "" : "s" ?><?= $search !== "" ? " matching “" . escapeHtml($search) . "”" : "" ?></span>
+                    <a href="REPORT.PHP?type=stock">Open printable stock report</a>
+                </footer>
+            </section>
+            <footer class="page-footer">© <?= date("Y") ?> Tumaini Stationers <span>·</span> Stock Manager</footer>
+        </main>
     </div>
-    <form action="SAVE.PHP" method="post" class="employee-form">
-        <div class="form-grid">
-            <div class="form-field">
-                <label for="first-name">First name</label>
-                <input id="first-name" type="text" name="first_name" autocomplete="given-name" placeholder="e.g. Amina" required>
-            </div>
-            <div class="form-field">
-                <label for="last-name">Last name</label>
-                <input id="last-name" type="text" name="last_name" autocomplete="family-name" placeholder="e.g. Otieno" required>
-            </div>
-            <div class="form-field form-field-wide">
-                <label for="address">Address</label>
-                <input id="address" type="text" name="address" autocomplete="street-address" placeholder="Residential address" required>
-            </div>
-            <div class="form-field">
-                <label for="email">Email address</label>
-                <input id="email" type="email" name="email" autocomplete="email" placeholder="name@example.com" required>
-            </div>
-            <div class="form-field">
-                <label for="phone-number">Phone number</label>
-                <input id="phone-number" type="tel" name="phone_number" autocomplete="tel" pattern="07[0-9]{8}" title="Enter a 10-digit number starting with 07" placeholder="0712345678" required>
-            </div>
-            <fieldset class="form-field form-field-wide gender-field">
-                <legend>Gender</legend>
-                <label class="radio-option"><input type="radio" name="gender" value="Female" required> Female</label>
-                <label class="radio-option"><input type="radio" name="gender" value="Male" required> Male</label>
-            </fieldset>
-            <div class="form-field form-field-wide">
-                <label for="membership-duration">Membership duration</label>
-                <select id="membership-duration" name="membership_duration" required>
-                    <option value="">Select a duration</option>
-                    <option value="1 Year">1 Year</option>
-                    <option value="3 Years">3 Years</option>
-                    <option value="5 Years">5 Years</option>
-                </select>
-            </div>
-        </div>
-        <div class="dialog-actions">
-            <button class="button button-secondary" type="button" data-close-dialog>Cancel</button>
-            <button class="button button-primary" type="submit" name="submit">Save employee</button>
-        </div>
-    </form>
-</dialog>
-<script>
-    const employeeDialog = document.getElementById("add-employee-dialog");
-    document.querySelectorAll("[data-open-dialog]").forEach((button) => {
-        button.addEventListener("click", () => employeeDialog.showModal());
-    });
-    document.querySelectorAll("[data-close-dialog]").forEach((button) => {
-        button.addEventListener("click", () => employeeDialog.close());
-    });
-    employeeDialog.addEventListener("click", (event) => {
-        if (event.target === employeeDialog) employeeDialog.close();
-    });
-</script>
+<?php endif; ?>
 </body>
 </html>
 <?php
-$employeeStatement->close();
+if (isset($itemStatement)) {
+    $itemStatement->close();
+}
 $conn->close();
 ?>
