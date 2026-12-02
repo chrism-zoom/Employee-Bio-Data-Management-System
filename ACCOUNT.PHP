@@ -44,14 +44,23 @@ if ($action === "setup") {
     }
 
     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-    $ownerStatement = $conn->prepare(
-        "INSERT INTO StockUsers (username, password_hash, role)
-         VALUES (?, ?, 'owner')"
-    );
-    $ownerStatement->bind_param("ss", $username, $passwordHash);
-    $ownerStatement->execute();
-    $ownerId = $conn->insert_id;
-    $ownerStatement->close();
+    try {
+        $ownerStatement = $conn->prepare(
+            "INSERT INTO StockUsers (username, password_hash, role)
+             VALUES (?, ?, 'owner')"
+        );
+        $ownerStatement->bind_param("ss", $username, $passwordHash);
+        $ownerStatement->execute();
+        $ownerId = $conn->insert_id;
+        $ownerStatement->close();
+    } catch (mysqli_sql_exception $exception) {
+        $conn->rollback();
+        if ($exception->getCode() === 1062) {
+            header("Location: INDEX.PHP?error=setup-invalid");
+            exit;
+        }
+        throw $exception;
+    }
 
     $conn->query("UPDATE StockSettings SET setup_complete = 1 WHERE setting_id = 1");
     $conn->commit();
@@ -191,6 +200,7 @@ if ($action === "add-staff") {
 
 if ($action === "logout") {
     requireLogin();
+    verifyCsrfToken();
     $_SESSION = [];
     if (ini_get("session.use_cookies")) {
         $cookie = session_get_cookie_params();
